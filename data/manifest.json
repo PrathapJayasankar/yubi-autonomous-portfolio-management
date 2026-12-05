@@ -1,0 +1,169 @@
+{
+  "datasets": {
+    "baseline_market.csv": {
+      "row_count": 96,
+      "schema_version": "1.0",
+      "sha256": "6c12954cf355b287a026304647a961d7d185c3374ba1046ee9699db394285ca0"
+    },
+    "clients.csv": {
+      "row_count": 50,
+      "schema_version": "1.0",
+      "sha256": "7d00d2c1a93118955de376912082ed7bd62f37997554ff915a9b0a006356229b"
+    },
+    "stress_broad_downturn.csv": {
+      "row_count": 96,
+      "schema_version": "1.0",
+      "sha256": "eeab0cbb679b5b6b5c1504f5fa192014c9b5a4214b6821c3bfd6fc535d4a3260"
+    },
+    "stress_equity_crash.csv": {
+      "row_count": 96,
+      "schema_version": "1.0",
+      "sha256": "67a0d40c423c3ac99c34149bff1c8093482f4357027411321fea9856a0d5ad96"
+    },
+    "stress_inflation.csv": {
+      "row_count": 96,
+      "schema_version": "1.0",
+      "sha256": "8efbc8a7cd0cfbecd064457259c59435e07559894cd54bccf51ffc8a127d837e"
+    },
+    "warmup_market.csv": {
+      "row_count": 144,
+      "schema_version": "1.0",
+      "sha256": "966481e7385aa106468a54f1b94529063aff3fa854f9b876304291ce1d2fceb7"
+    }
+  },
+  "generation_parameters": {
+    "annual_returns": {
+      "Bonds": 0.035,
+      "Cash": 0.02,
+      "Equity": 0.07,
+      "Gold": 0.04
+    },
+    "annual_volatilities": {
+      "Bonds": 0.06,
+      "Cash": 0.005,
+      "Equity": 0.18,
+      "Gold": 0.15
+    },
+    "correlation_matrix": [
+      [
+        1.0,
+        0.1,
+        0.15,
+        0.0
+      ],
+      [
+        0.1,
+        1.0,
+        0.05,
+        0.0
+      ],
+      [
+        0.15,
+        0.05,
+        1.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "simulation_months": [
+      1,
+      24
+    ],
+    "starting_price": 100.0,
+    "stress_shocks": {
+      "broad_downturn": {
+        "Bonds": -0.1,
+        "Cash": 0.0,
+        "Equity": -0.2,
+        "Gold": -0.05
+      },
+      "equity_crash": {
+        "Bonds": -0.05,
+        "Cash": 0.0,
+        "Equity": -0.3,
+        "Gold": 0.05
+      },
+      "inflation": {
+        "Bonds": -0.12,
+        "Cash": -0.01,
+        "Equity": -0.1,
+        "Gold": 0.15
+      }
+    },
+    "warmup_months": [
+      -36,
+      -1
+    ]
+  },
+  "manifest_version": "1.0",
+  "master_seed": 42,
+  "python_version": "3.13.5 (tags/v3.13.5:6cb20a2, Jun 11 2025, 16:15:46) [MSC v.1943 64 bit (AMD64)]",
+  "run_id": "run-2026-12-05-v1",
+  "schemas": {
+    "baseline_market.csv": [
+      "month",
+      "asset_id",
+      "price",
+      "simple_return",
+      "log_return"
+    ],
+    "clients.csv": [
+      "run_id",
+      "client_id",
+      "risk_category",
+      "objective",
+      "horizon_years",
+      "initial_capital",
+      "risk_profile_id",
+      "available_assets"
+    ],
+    "stress_broad_downturn.csv": [
+      "month",
+      "asset_id",
+      "baseline_log_return",
+      "shock",
+      "adjusted_log_return",
+      "adjusted_simple_return",
+      "baseline_price",
+      "adjusted_price"
+    ],
+    "stress_equity_crash.csv": [
+      "month",
+      "asset_id",
+      "baseline_log_return",
+      "shock",
+      "adjusted_log_return",
+      "adjusted_simple_return",
+      "baseline_price",
+      "adjusted_price"
+    ],
+    "stress_inflation.csv": [
+      "month",
+      "asset_id",
+      "baseline_log_return",
+      "shock",
+      "adjusted_log_return",
+      "adjusted_simple_return",
+      "baseline_price",
+      "adjusted_price"
+    ],
+    "warmup_market.csv": [
+      "month",
+      "asset_id",
+      "price",
+      "simple_return",
+      "log_return"
+    ]
+  },
+  "seed_derivation": "SHA-256 UTF-8 encoding of '<master_seed>|<stream_identifier>'; first 16 digest bytes, unsigned, big-endian",
+  "stream_identifiers": {
+    "baseline": "market-baseline-v1",
+    "stress": "none; stress paths reuse baseline observations",
+    "warmup": "market-warmup-v1"
+  }
+}

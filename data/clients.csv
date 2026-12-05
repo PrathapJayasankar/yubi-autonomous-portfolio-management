@@ -1,0 +1,51 @@
+run_id,client_id,risk_category,objective,horizon_years,initial_capital,risk_profile_id,available_assets
+run-2026-12-05-v1,C001,Conservative,Capital preservation,2,100000,RP-CONSERVATIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C002,Conservative,Income,3,100000,RP-CONSERVATIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C003,Conservative,Balanced growth,4,100000,RP-CONSERVATIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C004,Conservative,Long-term growth,5,100000,RP-CONSERVATIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C005,Moderate,Capital preservation,6,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C006,Moderate,Income,7,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C007,Moderate,Balanced growth,8,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C008,Moderate,Long-term growth,9,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C009,Moderate,Capital preservation,10,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C010,Moderate,Income,11,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C011,Growth,Balanced growth,12,100000,RP-GROWTH,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C012,Growth,Long-term growth,13,100000,RP-GROWTH,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C013,Growth,Capital preservation,14,100000,RP-GROWTH,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C014,Growth,Income,15,100000,RP-GROWTH,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C015,Growth,Balanced growth,16,100000,RP-GROWTH,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C016,Aggressive,Long-term growth,17,100000,RP-AGGRESSIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C017,Aggressive,Capital preservation,18,100000,RP-AGGRESSIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C018,Conservative,Income,19,100000,RP-CONSERVATIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C019,Conservative,Balanced growth,20,100000,RP-CONSERVATIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C020,Conservative,Long-term growth,2,100000,RP-CONSERVATIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C021,Conservative,Capital preservation,3,100000,RP-CONSERVATIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C022,Moderate,Income,4,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C023,Moderate,Balanced growth,5,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C024,Moderate,Long-term growth,6,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C025,Moderate,Capital preservation,7,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C026,Moderate,Income,8,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C027,Moderate,Balanced growth,9,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C028,Growth,Long-term growth,10,100000,RP-GROWTH,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C029,Growth,Capital preservation,11,100000,RP-GROWTH,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C030,Growth,Income,12,100000,RP-GROWTH,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C031,Growth,Balanced growth,13,100000,RP-GROWTH,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C032,Growth,Long-term growth,14,100000,RP-GROWTH,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C033,Aggressive,Capital preservation,15,100000,RP-AGGRESSIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C034,Aggressive,Income,16,100000,RP-AGGRESSIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C035,Conservative,Balanced growth,17,100000,RP-CONSERVATIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C036,Conservative,Long-term growth,18,100000,RP-CONSERVATIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C037,Conservative,Capital preservation,19,100000,RP-CONSERVATIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C038,Conservative,Income,20,100000,RP-CONSERVATIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C039,Moderate,Balanced growth,2,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C040,Moderate,Long-term growth,3,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C041,Moderate,Capital preservation,4,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C042,Moderate,Income,5,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C043,Moderate,Balanced growth,6,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C044,Moderate,Long-term growth,7,100000,RP-MODERATE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C045,Growth,Capital preservation,8,100000,RP-GROWTH,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C046,Growth,Income,9,100000,RP-GROWTH,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C047,Growth,Balanced growth,10,100000,RP-GROWTH,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C048,Growth,Long-term growth,11,100000,RP-GROWTH,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C049,Aggressive,Capital preservation,12,100000,RP-AGGRESSIVE,Equity;Bonds;Gold;Cash
+run-2026-12-05-v1,C050,Aggressive,Income,13,100000,RP-AGGRESSIVE,Equity;Bonds;Gold;Cash
