@@ -55,6 +55,14 @@ STRESS_FILES = {
     "inflation": "stress_inflation.csv",
     "broad_downturn": "stress_broad_downturn.csv",
 }
+APPROVED_DATASET_NAMES = (
+    "clients.csv",
+    "baseline_market.csv",
+    "warmup_market.csv",
+    "stress_equity_crash.csv",
+    "stress_inflation.csv",
+    "stress_broad_downturn.csv",
+)
 BASELINE_STREAM_ID = "market-baseline-v1"
 WARMUP_STREAM_ID = "market-warmup-v1"
 MASTER_SEED = 42
@@ -67,6 +75,19 @@ MARKET_COLUMNS = ("month", "asset_id", "price", "simple_return", "log_return")
 STRESS_COLUMNS = (
     "month", "asset_id", "baseline_log_return", "shock", "adjusted_log_return",
     "adjusted_simple_return", "baseline_price", "adjusted_price",
+)
+APPROVED_SCHEMAS = {
+    "clients.csv": tuple(CLIENT_COLUMNS),
+    "baseline_market.csv": tuple(MARKET_COLUMNS),
+    "warmup_market.csv": tuple(MARKET_COLUMNS),
+    "stress_equity_crash.csv": tuple(STRESS_COLUMNS),
+    "stress_inflation.csv": tuple(STRESS_COLUMNS),
+    "stress_broad_downturn.csv": tuple(STRESS_COLUMNS),
+}
+SEMANTIC_TOLERANCE = 1e-12
+SEED_DERIVATION_METADATA = (
+    "SHA-256 UTF-8 encoding of '<master_seed>|<stream_identifier>'; "
+    "first 16 digest bytes, unsigned, big-endian"
 )
 
 
@@ -186,6 +207,8 @@ def validate_correlation(matrix: Sequence[Sequence[float]]) -> None:
         for j in range(size):
             if not _finite(matrix[i][j]):
                 raise DatasetValidationError("correlation matrix contains a non-finite value")
+            if not -1.0 <= matrix[i][j] <= 1.0:
+                raise DatasetValidationError("correlation coefficient is outside [-1, 1]")
             if abs(matrix[i][j] - matrix[j][i]) > 1e-12:
                 raise DatasetValidationError("correlation matrix is not symmetric")
             if abs(matrix[i][i] - 1.0) > 1e-12:
@@ -263,8 +286,11 @@ def generate_market(months: Iterable[int], stream_id: str) -> list[dict[str, obj
 
 
 def validate_market_rows(rows: Sequence[Mapping[str, object]], expected_months: Sequence[int]) -> None:
+    if not expected_months:
+        raise DatasetValidationError("expected months cannot be empty")
+
     seen: set[tuple[int, str]] = set()
-    observed: dict[str, set[int]] = {asset_id: set() for asset_id in ASSET_IDS}
+    by_key: dict[tuple[int, str], Mapping[str, object]] = {}
     for row in rows:
         month = int(row["month"])
         asset_id = str(row["asset_id"])
@@ -272,21 +298,37 @@ def validate_market_rows(rows: Sequence[Mapping[str, object]], expected_months: 
         if key in seen:
             raise DatasetValidationError(f"duplicate market record: {month}/{asset_id}")
         seen.add(key)
+        by_key[key] = row
+
         if month not in expected_months:
             raise DatasetValidationError(f"unexpected month: {month}")
         if asset_id not in ASSET_IDS:
             raise DatasetValidationError(f"invalid asset ID: {asset_id}")
-        price = float(row["price"])
-        simple_return = float(row["simple_return"])
-        log_return = float(row["log_return"])
-        if not _finite(price) or price <= 0.0:
-            raise DatasetValidationError(f"invalid price: {month}/{asset_id}")
-        if not _finite(simple_return) or not _finite(log_return):
-            raise DatasetValidationError(f"invalid return: {month}/{asset_id}")
-        observed[asset_id].add(month)
-    for asset_id in ASSET_IDS:
-        if observed[asset_id] != set(expected_months):
-            raise DatasetValidationError(f"missing or extra months for {asset_id}")
+
+    expected_keys = {(month, asset_id) for month in expected_months for asset_id in ASSET_IDS}
+    if seen != expected_keys:
+        raise DatasetValidationError("missing or extra month/asset records")
+
+    previous_price = {asset_id: 100.0 for asset_id in ASSET_IDS}
+    for month in expected_months:
+        for asset_id in ASSET_IDS:
+            row = by_key[(month, asset_id)]
+            price = float(row["price"])
+            simple_return = float(row["simple_return"])
+            log_return = float(row["log_return"])
+            if not _finite(price) or price <= 0.0:
+                raise DatasetValidationError(f"invalid price: {month}/{asset_id}")
+            if not _finite(simple_return) or not _finite(log_return):
+                raise DatasetValidationError(f"invalid return: {month}/{asset_id}")
+
+            expected_simple = math.expm1(log_return)
+            if not math.isclose(simple_return, expected_simple, rel_tol=SEMANTIC_TOLERANCE, abs_tol=SEMANTIC_TOLERANCE):
+                raise DatasetValidationError(f"inconsistent simple/log return: {month}/{asset_id}")
+
+            expected_price = previous_price[asset_id] * math.exp(log_return)
+            if not math.isclose(price, expected_price, rel_tol=SEMANTIC_TOLERANCE, abs_tol=SEMANTIC_TOLERANCE):
+                raise DatasetValidationError(f"inconsistent price evolution: {month}/{asset_id}")
+            previous_price[asset_id] = price
 
 
 def generate_stress(baseline_rows: Sequence[Mapping[str, object]], scenario_key: str) -> list[dict[str, object]]:
@@ -326,17 +368,43 @@ def generate_stress(baseline_rows: Sequence[Mapping[str, object]], scenario_key:
                 "baseline_price": baseline_price,
                 "adjusted_price": adjusted_price,
             })
-    validate_stress_rows(result)
+    validate_stress_rows(result, baseline_rows, scenario_key)
     return result
 
 
-def validate_stress_rows(rows: Sequence[Mapping[str, object]]) -> None:
+def validate_stress_rows(
+    rows: Sequence[Mapping[str, object]],
+    baseline_rows: Sequence[Mapping[str, object]] | None = None,
+    scenario_key: str | None = None,
+) -> None:
     seen: set[tuple[int, str]] = set()
+    observed_assets: set[str] = set()
+    baseline_by_key: dict[tuple[int, str], Mapping[str, object]] = {}
+    if baseline_rows is not None:
+        baseline_by_key = {
+            (int(row["month"]), str(row["asset_id"])): row
+            for row in baseline_rows
+        }
+
+    expected_shocks = None
+    if scenario_key is not None:
+        if scenario_key not in SHOCKS:
+            raise DatasetValidationError(f"unknown stress scenario: {scenario_key}")
+        expected_shocks = SHOCKS[scenario_key][1]
+
     for row in rows:
-        key = (int(row["month"]), str(row["asset_id"]))
+        month = int(row["month"])
+        asset_id = str(row["asset_id"])
+        key = (month, asset_id)
         if key in seen:
             raise DatasetValidationError(f"duplicate stress record: {key}")
         seen.add(key)
+        observed_assets.add(asset_id)
+        if not 1 <= month <= 24:
+            raise DatasetValidationError(f"invalid stress month: {month}")
+        if asset_id not in ASSET_IDS:
+            raise DatasetValidationError(f"invalid stress asset: {asset_id}")
+
         shock = float(row["shock"])
         if not _finite(shock) or shock <= -1.0:
             raise DatasetValidationError("invalid stress shock")
@@ -346,6 +414,63 @@ def validate_stress_rows(rows: Sequence[Mapping[str, object]]) -> None:
                 raise DatasetValidationError(f"non-finite stress field {field}")
         if float(row["baseline_price"]) <= 0.0 or float(row["adjusted_price"]) <= 0.0:
             raise DatasetValidationError("stress price must be positive")
+
+        if expected_shocks is not None:
+            asset_index = ASSET_IDS.index(asset_id)
+            if not math.isclose(shock, expected_shocks[asset_index], rel_tol=0.0, abs_tol=1e-15):
+                raise DatasetValidationError(f"wrong shock for {scenario_key}/{asset_id}")
+
+        baseline_log = float(row["baseline_log_return"])
+        baseline_simple = math.expm1(baseline_log)
+        if month == 12:
+            if expected_shocks is not None:
+                approved_shock = expected_shocks[ASSET_IDS.index(asset_id)]
+                expected_adjusted_log = baseline_log + math.log1p(approved_shock)
+                expected_adjusted_simple = (1.0 + baseline_simple) * (1.0 + approved_shock) - 1.0
+            else:
+                expected_adjusted_log = baseline_log + math.log1p(shock)
+                expected_adjusted_simple = (1.0 + baseline_simple) * (1.0 + shock) - 1.0
+            if not math.isclose(float(row["adjusted_log_return"]), expected_adjusted_log, rel_tol=0.0, abs_tol=1e-12):
+                raise DatasetValidationError(f"incorrect Month 12 adjusted log return: {key}")
+            if not math.isclose(float(row["adjusted_simple_return"]), expected_adjusted_simple, rel_tol=0.0, abs_tol=1e-12):
+                raise DatasetValidationError(f"incorrect Month 12 adjusted simple return: {key}")
+        else:
+            if not math.isclose(float(row["adjusted_log_return"]), baseline_log, rel_tol=0.0, abs_tol=1e-12):
+                raise DatasetValidationError(f"stress applied outside Month 12: {key}")
+            if not math.isclose(float(row["adjusted_simple_return"]), baseline_simple, rel_tol=0.0, abs_tol=1e-12):
+                raise DatasetValidationError(f"stress simple return applied outside Month 12: {key}")
+
+        baseline = baseline_by_key.get(key)
+        if baseline is not None:
+            if not math.isclose(float(row["baseline_log_return"]), float(baseline["log_return"]), rel_tol=0.0, abs_tol=1e-12):
+                raise DatasetValidationError(f"baseline log return mismatch: {key}")
+            if not math.isclose(float(row["baseline_price"]), float(baseline["price"]), rel_tol=0.0, abs_tol=1e-12):
+                raise DatasetValidationError(f"baseline price mismatch: {key}")
+            baseline_simple = float(baseline["simple_return"])
+            if not math.isclose(math.expm1(float(baseline["log_return"])), baseline_simple, rel_tol=1e-12, abs_tol=1e-12):
+                raise DatasetValidationError(f"baseline simple/log return mismatch: {key}")
+            if month == 12:
+                if expected_shocks is not None:
+                    shock = expected_shocks[ASSET_IDS.index(asset_id)]
+                    adjusted_log = baseline_log + math.log1p(shock)
+                    adjusted_simple = (1.0 + baseline_simple) * (1.0 + shock) - 1.0
+                    if not math.isclose(float(row["adjusted_log_return"]), adjusted_log, rel_tol=0.0, abs_tol=1e-12):
+                        raise DatasetValidationError(f"incorrect Month 12 adjusted log return: {key}")
+                    if not math.isclose(float(row["adjusted_simple_return"]), adjusted_simple, rel_tol=0.0, abs_tol=1e-12):
+                        raise DatasetValidationError(f"incorrect Month 12 adjusted simple return: {key}")
+            else:
+                if not math.isclose(float(row["adjusted_log_return"]), baseline_log, rel_tol=0.0, abs_tol=1e-12):
+                    raise DatasetValidationError(f"stress applied outside Month 12: {key}")
+                if not math.isclose(float(row["adjusted_simple_return"]), baseline_simple, rel_tol=0.0, abs_tol=1e-12):
+                    raise DatasetValidationError(f"stress simple return applied outside Month 12: {key}")
+
+    if len(seen) != 96:
+        raise DatasetValidationError(f"stress dataset must have exactly 96 unique month/asset records, found {len(seen)}")
+    if observed_assets != set(ASSET_IDS):
+        raise DatasetValidationError("stress dataset must contain all four assets")
+    expected_keys = {(month, asset_id) for month in range(1, 25) for asset_id in ASSET_IDS}
+    if seen != expected_keys:
+        raise DatasetValidationError("stress dataset must contain months 1-24 for all four assets")
 
 
 def _float_text(value: object) -> str:
@@ -379,19 +504,100 @@ def sha256_file(path: Path) -> str:
 
 def _validate_existing_outputs(data_dir: Path, csv_names: Sequence[str]) -> None:
     existing = [data_dir / name for name in csv_names if (data_dir / name).exists()]
+    extra_csvs = [path.name for path in data_dir.glob("*.csv") if path.name not in csv_names]
+    if extra_csvs:
+        raise DatasetValidationError(f"unexpected CSV dataset files: {sorted(extra_csvs)}")
     if not existing:
         return
+
     manifest_path = data_dir / "manifest.json"
     if not manifest_path.exists():
         raise DatasetValidationError("existing dataset files found but data/manifest.json is missing; refusing to overwrite")
-    with manifest_path.open("r", encoding="utf-8") as handle:
-        manifest = json.load(handle)
+    try:
+        with manifest_path.open("r", encoding="utf-8") as handle:
+            manifest = _require_manifest_object(json.load(handle))
+    except json.JSONDecodeError as exc:
+        raise DatasetValidationError("existing data/manifest.json is invalid JSON") from exc
+
+    datasets_section = manifest.get("datasets")
+    if not isinstance(datasets_section, dict):
+        raise DatasetValidationError("existing data/manifest.json datasets section is missing")
     for path in existing:
-        entry = manifest.get("datasets", {}).get(path.name)
+        entry = datasets_section.get(path.name)
         if not isinstance(entry, dict):
             raise DatasetValidationError(f"existing file has no manifest entry: {path.name}")
         if entry.get("sha256") != sha256_file(path):
             raise DatasetValidationError(f"existing file checksum mismatch: refusing to overwrite {path.name}")
+
+    validate_manifest(data_dir)
+
+
+def read_csv_rows(path: Path) -> tuple[list[str], list[dict[str, str]]]:
+    try:
+        with path.open("r", encoding="utf-8", newline="") as handle:
+            reader = csv.DictReader(handle)
+            if reader.fieldnames is None:
+                raise DatasetValidationError(f"CSV header is missing: {path.name}")
+            return list(reader.fieldnames), list(reader)
+    except csv.Error as exc:
+        raise DatasetValidationError(f"invalid CSV format: {path.name}") from exc
+
+
+def validate_csv_semantics(
+    name: str,
+    rows: Sequence[Mapping[str, str]],
+    baseline_rows: Sequence[Mapping[str, object]] | None = None,
+) -> None:
+    if name == "clients.csv":
+        client_rows: list[dict[str, object]] = []
+        for row in rows:
+            client_rows.append({
+                "run_id": row["run_id"],
+                "client_id": row["client_id"],
+                "risk_category": row["risk_category"],
+                "objective": row["objective"],
+                "horizon_years": int(row["horizon_years"]),
+                "initial_capital": int(row["initial_capital"]),
+                "risk_profile_id": row["risk_profile_id"],
+                "available_assets": row["available_assets"],
+            })
+        validate_clients(client_rows)
+        return
+
+    if name in ("baseline_market.csv", "warmup_market.csv"):
+        market_rows: list[dict[str, object]] = []
+        expected_months = range(1, 25) if name == "baseline_market.csv" else range(-36, 0)
+        for row in rows:
+            market_rows.append({
+                "month": int(row["month"]),
+                "asset_id": row["asset_id"],
+                "price": float(row["price"]),
+                "simple_return": float(row["simple_return"]),
+                "log_return": float(row["log_return"]),
+            })
+        validate_market_rows(market_rows, list(expected_months))
+        if name == "warmup_market.csv" and len(market_rows) != 144:
+            raise DatasetValidationError("warmup_market.csv must contain exactly 144 records")
+        return
+
+    stress_scenario = {
+        "stress_equity_crash.csv": "equity_crash",
+        "stress_inflation.csv": "inflation",
+        "stress_broad_downturn.csv": "broad_downturn",
+    }[name]
+    stress_rows: list[dict[str, object]] = []
+    for row in rows:
+        stress_rows.append({
+            "month": int(row["month"]),
+            "asset_id": row["asset_id"],
+            "baseline_log_return": float(row["baseline_log_return"]),
+            "shock": float(row["shock"]),
+            "adjusted_log_return": float(row["adjusted_log_return"]),
+            "adjusted_simple_return": float(row["adjusted_simple_return"]),
+            "baseline_price": float(row["baseline_price"]),
+            "adjusted_price": float(row["adjusted_price"]),
+        })
+    validate_stress_rows(stress_rows, baseline_rows=baseline_rows, scenario_key=stress_scenario)
 
 
 def generate_all(data_dir: str | Path, run_id: str = "run-2026-12-05-v1") -> dict[str, object]:
@@ -436,7 +642,7 @@ def generate_all(data_dir: str | Path, run_id: str = "run-2026-12-05-v1") -> dic
             "warmup": WARMUP_STREAM_ID,
             "stress": "none; stress paths reuse baseline observations",
         },
-        "seed_derivation": "SHA-256 UTF-8 encoding of '<master_seed>|<stream_identifier>'; first 16 digest bytes, unsigned, big-endian",
+        "seed_derivation": SEED_DERIVATION_METADATA,
         "python_version": sys.version,
         "generation_parameters": {
             "annual_returns": dict(zip(ASSETS, ANNUAL_RETURNS)),
@@ -467,22 +673,151 @@ def generate_all(data_dir: str | Path, run_id: str = "run-2026-12-05-v1") -> dic
     return manifest
 
 
+def _require_manifest_object(manifest: object) -> dict[str, object]:
+    if not isinstance(manifest, dict):
+        raise DatasetValidationError("data/manifest.json must contain a JSON object")
+    return manifest
+
+
+def validate_manifest_provenance(manifest: Mapping[str, object]) -> None:
+    if manifest.get("master_seed") != MASTER_SEED:
+        raise DatasetValidationError("manifest master seed mismatch")
+
+    stream_identifiers = manifest.get("stream_identifiers")
+    if not isinstance(stream_identifiers, dict):
+        raise DatasetValidationError("manifest stream identifiers are missing")
+    if stream_identifiers != {
+        "baseline": BASELINE_STREAM_ID,
+        "warmup": WARMUP_STREAM_ID,
+        "stress": "none; stress paths reuse baseline observations",
+    }:
+        raise DatasetValidationError("manifest stream identifiers mismatch")
+    if manifest.get("seed_derivation") != SEED_DERIVATION_METADATA:
+        raise DatasetValidationError("manifest seed derivation metadata mismatch")
+
+    parameters = manifest.get("generation_parameters")
+    if not isinstance(parameters, dict):
+        raise DatasetValidationError("manifest generation parameters are missing")
+
+    annual_returns = parameters.get("annual_returns")
+    annual_volatilities = parameters.get("annual_volatilities")
+    if annual_returns != dict(zip(ASSETS, ANNUAL_RETURNS)):
+        raise DatasetValidationError("manifest annual return assumptions mismatch")
+    if annual_volatilities != dict(zip(ASSETS, ANNUAL_VOLATILITIES)):
+        raise DatasetValidationError("manifest annual volatility assumptions mismatch")
+
+    correlation = parameters.get("correlation_matrix")
+    if not isinstance(correlation, list):
+        raise DatasetValidationError("manifest correlation matrix must be a list")
+    try:
+        validate_correlation([[float(value) for value in row] for row in correlation])
+    except (TypeError, ValueError) as exc:
+        raise DatasetValidationError("manifest correlation matrix is invalid") from exc
+    if [[float(value) for value in row] for row in correlation] != [list(row) for row in CORRELATION]:
+        raise DatasetValidationError("manifest correlation matrix mismatch")
+
+    if parameters.get("warmup_months") != [-36, -1]:
+        raise DatasetValidationError("manifest warm-up month range mismatch")
+    if parameters.get("simulation_months") != [1, 24]:
+        raise DatasetValidationError("manifest simulation month range mismatch")
+    if parameters.get("starting_price") != 100.0:
+        raise DatasetValidationError("manifest starting price mismatch")
+
+    stress_shocks = parameters.get("stress_shocks")
+    expected_stress = {
+        key: dict(zip(ASSETS, shocks))
+        for key, (_, shocks) in SHOCKS.items()
+    }
+    if stress_shocks != expected_stress:
+        raise DatasetValidationError("manifest stress shock assumptions mismatch")
+
+    schemas = manifest.get("schemas")
+    if not isinstance(schemas, dict):
+        raise DatasetValidationError("manifest schemas section is missing")
+    if set(schemas) != set(APPROVED_SCHEMAS):
+        raise DatasetValidationError("manifest schema filenames mismatch")
+    for name, approved_schema in APPROVED_SCHEMAS.items():
+        if schemas.get(name) != list(approved_schema):
+            raise DatasetValidationError(f"manifest schema mismatch: {name}")
+
+
 def validate_manifest(data_dir: str | Path) -> dict[str, object]:
     data_path = Path(data_dir)
     manifest_path = data_path / "manifest.json"
     if not manifest_path.exists():
         raise DatasetValidationError("data/manifest.json is missing")
-    with manifest_path.open("r", encoding="utf-8") as handle:
-        manifest = json.load(handle)
-    if manifest.get("master_seed") != MASTER_SEED:
-        raise DatasetValidationError("manifest master seed mismatch")
+    try:
+        with manifest_path.open("r", encoding="utf-8") as handle:
+            manifest = _require_manifest_object(json.load(handle))
+    except json.JSONDecodeError as exc:
+        raise DatasetValidationError("data/manifest.json is invalid JSON") from exc
+
+    validate_manifest_provenance(manifest)
+
     datasets = manifest.get("datasets")
+    schemas = manifest.get("schemas")
     if not isinstance(datasets, dict):
         raise DatasetValidationError("manifest datasets section is missing")
-    for name, entry in datasets.items():
+    if not isinstance(schemas, dict):
+        raise DatasetValidationError("manifest schemas section is missing")
+
+    actual_csv_names = {path.name for path in data_path.glob("*.csv")}
+    expected_names = set(APPROVED_DATASET_NAMES)
+    if set(datasets) != expected_names:
+        raise DatasetValidationError(
+            f"manifest dataset filenames mismatch: {sorted(expected_names)}, found {sorted(datasets)}"
+        )
+    if actual_csv_names != expected_names:
+        raise DatasetValidationError(
+            f"disk dataset filenames mismatch: expected {sorted(expected_names)}, found {sorted(actual_csv_names)}"
+        )
+
+    for name in APPROVED_DATASET_NAMES:
         path = data_path / name
-        if not path.exists():
-            raise DatasetValidationError(f"manifest dataset missing: {name}")
-        if not isinstance(entry, dict) or entry.get("sha256") != sha256_file(path):
+        entry = datasets[name]
+        if not isinstance(entry, dict):
+            raise DatasetValidationError(f"manifest entry must be an object: {name}")
+        if entry.get("sha256") != sha256_file(path):
             raise DatasetValidationError(f"manifest checksum mismatch: {name}")
+
+        headers, rows = read_csv_rows(path)
+        expected_headers = schemas.get(name)
+        approved_headers = APPROVED_SCHEMAS[name]
+        if not isinstance(expected_headers, list):
+            raise DatasetValidationError(f"manifest schema missing: {name}")
+        if expected_headers != list(approved_headers):
+            raise DatasetValidationError(f"manifest schema mismatch: {name}")
+        if headers != list(approved_headers):
+            raise DatasetValidationError(f"CSV header mismatch: {name}")
+
+        actual_row_count = len(rows)
+        if entry.get("row_count") != actual_row_count:
+            raise DatasetValidationError(
+                f"manifest row count mismatch: {name} has {actual_row_count}, manifest says {entry.get('row_count')}"
+            )
+
+        baseline_rows = None
+        if name in STRESS_FILES.values():
+            baseline_headers, baseline_csv_rows = read_csv_rows(data_path / "baseline_market.csv")
+            if baseline_headers != list(MARKET_COLUMNS):
+                raise DatasetValidationError("CSV header mismatch: baseline_market.csv")
+            baseline_rows = [
+                {
+                    "month": int(row["month"]),
+                    "asset_id": row["asset_id"],
+                    "price": float(row["price"]),
+                    "simple_return": float(row["simple_return"]),
+                    "log_return": float(row["log_return"]),
+                }
+                for row in baseline_csv_rows
+            ]
+            validate_market_rows(baseline_rows, list(range(1, 25)))
+
+        try:
+            validate_csv_semantics(name, rows, baseline_rows=baseline_rows)
+        except DatasetValidationError:
+            raise
+        except (KeyError, ValueError, TypeError) as exc:
+            raise DatasetValidationError(f"invalid semantic CSV data: {name}") from exc
+
     return manifest
