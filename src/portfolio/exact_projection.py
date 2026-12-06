@@ -8,14 +8,16 @@ from __future__ import annotations
 
 import itertools
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
-from typing import Sequence
+
 
 _LOWER = 0
 _FREE = 1
 _UPPER = 2
+
 
 
 def to_fraction(value: object) -> Fraction:
@@ -29,31 +31,30 @@ def to_fraction(value: object) -> Fraction:
 
     if isinstance(value, Fraction):
         return value
+
     if isinstance(value, int):
         return Fraction(value)
+
     if isinstance(value, float):
         if not math.isfinite(value):
             raise ValueError("value must be finite")
         return Fraction(value)
+
     if isinstance(value, Decimal):
         if not value.is_finite():
             raise ValueError("value must be finite")
         return Fraction(value)
+
     raise ValueError("value must be int, float, Fraction, or Decimal")
 
 
-def _sequence(value: object, name: str) -> tuple[object, ...]:
-    """Turn an input sequence into a tuple while rejecting strings and mappings.
 
-    This gives shape checks a stable representation and prevents ambiguous
-    string or mapping iteration from accidentally becoming numeric data.
-    """
-    if isinstance(value, (str, bytes, dict)):
+def _sequence(value: object, name: str) -> tuple[object, ...]:
+    """Convert an ordered sequence to a tuple, rejecting ambiguous inputs."""
+    if isinstance(value, (str, bytes, Mapping)) or not isinstance(value, Sequence):
         raise ValueError(f"{name} must be a sequence")
-    try:
-        return tuple(value)
-    except TypeError as exc:
-        raise ValueError(f"{name} must be a sequence") from exc
+
+    return tuple(value)
 
 
 @dataclass(frozen=True)
@@ -286,6 +287,7 @@ def project_onto_affine_box(
             )
             adjusted = rhs_fraction[row] - fixed_term
             rhs_after_fixed.append(adjusted)
+
 
         equality_free = tuple(
             tuple(matrix_fraction[row][index] for index in free_indices)

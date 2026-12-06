@@ -215,10 +215,6 @@ class ExactProjectionTests(unittest.TestCase):
             )
             self.assertGreaterEqual(distance, result.squared_distance)
 
-    @unittest.skip("Tie behavior is covered by exact lexicographic tie-breaking.")
-    def test_ties_not_possible_for_convex_projection(self):
-        pass
-
 
 if __name__ == "__main__":
     unittest.main()
